@@ -67,9 +67,9 @@ while IFS=$'\t' read -r repo n url author title; do
   key="${name}-${n}"
   # </dev/null on gh, git and claude: they can read stdin, which here is the
   # PR list feeding this loop, so they would swallow the remaining PRs.
-  info=$(gh pr view "$n" -R "$repo" --json headRefOid,baseRefName -q '[.headRefOid, .baseRefName] | @tsv' </dev/null) || continue
-  sha="${info%%$'\t'*}"
-  base="${info#*$'\t'}"
+  info=$(gh pr view "$n" -R "$repo" --json headRefOid,baseRefName,createdAt \
+           -q '[.headRefOid, .baseRefName, .createdAt[0:10]] | @tsv' </dev/null 2>/dev/null) || continue
+  IFS=$'\t' read -r sha base opened <<< "$info"
   last=$(cat "$state/$key.sha" 2>/dev/null)
   [[ "$last" == "$sha" && -z "$only" ]] && continue
 
@@ -84,6 +84,7 @@ while IFS=$'\t' read -r repo n url author title; do
     workdir="$state"
   fi
   [[ -n "$last" && "$last" != "$sha" ]] && args="$args since=$last"
+  args="$args opened=$opened"
 
   out="$state/$key.out"
   log "reviewing $repo#$n at ${sha:0:7}"
@@ -104,6 +105,8 @@ while IFS=$'\t' read -r repo n url author title; do
   # Reopened and re-requested: bring the old note back so the update appends to it.
   [[ ! -f "$note" && -f "$done_note" ]] && mv "$done_note" "$note"
   stamp=$(date '+%F %H:%M')
+  priority=$(grep -m1 -oiE '^\**priority:?\**:? *\**(high|medium|low)' "$out" | grep -oiE 'high|medium|low' | tr '[:upper:]' '[:lower:]')
+  priority="${priority:-?}"
   # Later reviews are appended, never overwritten, so notes you add stay put.
   if [[ ! -f "$note" ]]; then
     {
@@ -113,6 +116,8 @@ while IFS=$'\t' read -r repo n url author title; do
       print -r -- "title: \"${title//\"/\\\"}\""
       print -r -- "author: $author"
       print -r -- "url: $url"
+      print -r -- "opened: $opened"
+      print -r -- "priority: $priority"
       print -r -- "first_reviewed: $stamp"
       print -r -- "---"
       print -r -- ""
@@ -123,11 +128,19 @@ while IFS=$'\t' read -r repo n url author title; do
       cat "$out"
     } > "$note"
   else
+    # The latest review's priority wins: new commits or a changed Jira priority
+    # can move it.
+    if grep -q '^priority: ' "$note"; then
+      sed -i '' "s/^priority: .*/priority: $priority/" "$note"
+    else
+      sed -i '' "s/^pr: .*/&\\
+priority: $priority/" "$note"
+    fi
     {
       print -r -- ""
       print -r -- "---"
       print -r -- ""
-      print -r -- "# Update: new commits, reviewed at \`${sha:0:7}\`, $stamp"
+      print -r -- "# Update: reviewed again at \`${sha:0:7}\`, $stamp"
       print -r -- ""
       cat "$out"
     } >> "$note"

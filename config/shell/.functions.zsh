@@ -19,7 +19,8 @@ _fzf_custom() {
     --color "preview-border:cyan,preview-label:cyan" \
     --color "list-border:green,list-label:green" \
     --color "input-border:magenta,input-label:magenta" \
-    --color "header-border:blue,header-label:blue"
+    --color "header-border:blue,header-label:blue" \
+    "$@"
 }
 
 op() {
@@ -393,24 +394,40 @@ ws() {
   done
 }
 
-# Pick the review of an open PR written by pr-review-poll (newest first) and
-# open it in Obsidian. Reviews of merged or closed PRs are in <repo>/completed/.
+# Pick the review of an open PR written by pr-review-poll and open it in
+# Obsidian. Listed oldest PR first, each with the priority the review gave it.
+# Reviews of merged or closed PRs are in <repo>/completed/.
 #   prs            pick and open in Obsidian
 #   prs --term     pick and read it here with bat
 prs() {
   local vault="${PR_REVIEW_VAULT:-$HOME/Documents/obsidian_vault/PR_reviews}"
-  local -a notes=("$vault"/*/open/*.md(N.om))
+  local -a notes=("$vault"/*/open/*.md(N))
   (( ${#notes} )) || { echo "prs: no reviews of open PRs in $vault" >&2; return 1; }
 
+  local note opened priority title repo n
+  local -a rows
+  for note in "${notes[@]}"; do
+    opened=$(sed -n 's/^opened: //p' "$note" | head -1)
+    priority=$(sed -n 's/^priority: //p' "$note" | head -1)
+    title=$(sed -n 's/^title: "\(.*\)"$/\1/p' "$note" | head -1)
+    title="${title//\\\"/\"}"
+    repo=$(sed -n 's/^repo: //p' "$note" | head -1)
+    n=$(sed -n 's/^pr: //p' "$note" | head -1)
+    rows+=("${opened:-?}"$'\t'"$note"$'\t'"$(printf '%-6s  %s  %s #%s  %s' "${priority:-?}" "${opened:-?}" "${repo:t}" "$n" "$title")")
+  done
+
+  # Each row is "opened<TAB>path<TAB>label"; sorting on the date puts the
+  # longest-waiting PR first, and fzf shows only the label but returns the path.
   local file
-  # Paths relative to the vault so the list reads "risk-management/open/1423.md";
-  # the subshell runs fzf's preview from there so those paths resolve.
-  file=$(cd "$vault" && print -rl -- "${notes[@]#$vault/}" | _fzf_custom)
+  file=$(print -rl -- "${(o)rows[@]}" | _fzf_custom \
+    --delimiter $'\t' --with-nth 3 --accept-nth 2 \
+    --preview 'bat --theme=Dracula --style=numbers --color=always {2}' \
+    --bind 'focus:transform-header:echo {2}')
   [[ -z "$file" ]] && return 1
 
   if [[ "$1" == "--term" ]]; then
-    bat "$vault/$file"
+    bat "$file"
   else
-    open "obsidian://open?path=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$vault/$file")"
+    open "obsidian://open?path=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$file")"
   fi
 }

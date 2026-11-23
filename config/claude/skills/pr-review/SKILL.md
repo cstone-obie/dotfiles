@@ -1,7 +1,7 @@
 ---
 name: pr-review
 description: Pre-review a GitHub PR someone asked the user to review — summarize it, find the risky spots, and draft questions and comments, written as a markdown note. Never posts to GitHub. Use when asked to review or summarize a PR by number or URL, and when run by the `pr-review-poll` script.
-argument-hint: "<pr-url> [head=<ref>] [base=<ref>] [since=<sha>]"
+argument-hint: "<pr-url> [head=<ref>] [base=<ref>] [since=<sha>] [opened=<date>]"
 ---
 
 # Pre-review a PR
@@ -20,6 +20,7 @@ fetched:
 - `head=refs/pr-review/<n>`: the PR's latest commit, fetched locally.
 - `base=origin/<branch>`: the branch it merges into, freshly fetched.
 - `since=<sha>`: the commit you reviewed last time, if this is a re-review.
+- `opened=<date>`: when the PR was opened.
 
 Run from a checkout of the repo when there is one. If `head=` wasn't given,
 and you are allowed to run `git fetch`, fetch it yourself:
@@ -85,6 +86,22 @@ Keep it useful, not exhaustive:
   where it helps, no jargon, and a question rather than an order when you're
   not sure.
 
+## Priority
+
+Rate how soon the user should get to this review: `high`, `medium`, or `low`.
+Judge importance, not size:
+
+- **high**: fixes a production bug or security issue; a migration or other
+  change that is hard to undo; blocks other people (a stacked PR others build
+  on, a release waiting on it); or you found a serious problem the author needs
+  to hear about soon.
+- **medium**: normal feature work and bug fixes.
+- **low**: refactors, test-only or docs-only changes, chores, dependency bumps
+  with no behavior change, drafts.
+
+A caller may add other inputs to this. How long the PR has been open isn't one
+of them; the user sorts by that themselves.
+
 ## Line numbers
 
 Every `path:line` is a line in the PR's version of that file, never a position
@@ -94,9 +111,13 @@ For a deleted line, cite the base version and say so.
 
 ## Output
 
-Reply with only these sections, no preamble. A caller may add more sections.
+Reply with only these sections, no preamble. The `Priority:` line must be the
+first line, exactly in that form; the poll script reads it. A caller may add
+more sections.
 
 ```markdown
+Priority: high — one sentence on why.
+
 ## Summary
 Five lines at most: what it changes and why.
 
