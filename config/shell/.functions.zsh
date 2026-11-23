@@ -409,16 +409,14 @@ prs() {
   local -a notes=("$vault"/*/open/*.md(N))
   (( ${#notes} )) || { echo "prs: no reviews of open PRs in $vault" >&2; return 1; }
 
-  local note opened priority title repo n
+  local note opened priority repo n
   local -a rows
   for note in "${notes[@]}"; do
     opened=$(sed -n 's/^opened: //p' "$note" | head -1)
     priority=$(sed -n 's/^priority: //p' "$note" | head -1)
-    title=$(sed -n 's/^title: "\(.*\)"$/\1/p' "$note" | head -1)
-    title="${title//\\\"/\"}"
     repo=$(sed -n 's/^repo: //p' "$note" | head -1)
     n=$(sed -n 's/^pr: //p' "$note" | head -1)
-    rows+=("${opened:-?}"$'\t'"$note"$'\t'"$(printf '%-6s  %s  %s #%s  %s' "${priority:-?}" "${opened:-?}" "${repo:t}" "$n" "$title")")
+    rows+=("${opened:-?}"$'\t'"$note"$'\t'"$(printf '%-6s  %s  %s  (%s #%s)' "${priority:-?}" "${opened:-?}" "${note:t:r}" "${repo:t}" "$n")")
   done
 
   # Each row is "opened<TAB>path<TAB>label"; sorting on the date puts the

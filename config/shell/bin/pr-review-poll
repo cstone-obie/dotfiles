@@ -99,16 +99,28 @@ while IFS=$'\t' read -r repo n url author title; do
     continue
   fi
 
-  mkdir -p "$PR_REVIEW_VAULT/$name/open"
-  note="$PR_REVIEW_VAULT/$name/open/$n.md"
-  done_note="$PR_REVIEW_VAULT/$name/completed/$n.md"
+  open_dir="$PR_REVIEW_VAULT/$name/open"
+  mkdir -p "$open_dir"
+  # Notes are named by title, which can change, so find this PR's note by the
+  # pr: line in its frontmatter.
+  note=$(grep -lx "pr: $n" "$PR_REVIEW_VAULT/$name"/{open,completed}/*.md(N) </dev/null 2>/dev/null | head -1)
   # Reopened and re-requested: bring the old note back so the update appends to it.
-  [[ ! -f "$note" && -f "$done_note" ]] && mv "$done_note" "$note"
+  if [[ "$note" == */completed/* ]]; then
+    mv "$note" "$open_dir/" && note="$open_dir/${note:t}"
+  fi
+
+  note_title=$(sed -n 's/^\**Title:\** *//p' "$out" | head -1)
+  sed -i '' '/^\**Title:\**/d' "$out"
+  # Strip characters Obsidian can't use in a note name or link to.
+  note_title=$(print -r -- "${note_title:-$title}" | tr -d '/\\:*?"<>|#^[]' | tr -s ' ' | cut -c1-90)
+  note_title="${note_title## }"; note_title="${note_title%% }"
   stamp=$(date '+%F %H:%M')
   priority=$(grep -m1 -oiE '^\**priority:?\**:? *\**(high|medium|low)' "$out" | grep -oiE 'high|medium|low' | tr '[:upper:]' '[:lower:]')
   priority="${priority:-?}"
   # Later reviews are appended, never overwritten, so notes you add stay put.
-  if [[ ! -f "$note" ]]; then
+  if [[ -z "$note" ]]; then
+    note="$open_dir/$note_title.md"
+    [[ -e "$note" ]] && note="$open_dir/$note_title (#$n).md"
     {
       print -r -- "---"
       print -r -- "repo: $repo"
@@ -120,8 +132,6 @@ while IFS=$'\t' read -r repo n url author title; do
       print -r -- "priority: $priority"
       print -r -- "first_reviewed: $stamp"
       print -r -- "---"
-      print -r -- ""
-      print -r -- "# PR $n: $title"
       print -r -- ""
       print -r -- "[$url]($url) · by $author · reviewed at \`${sha:0:7}\`, $stamp"
       print -r -- ""
@@ -149,7 +159,7 @@ priority: $priority/" "$note"
   print -r -- "$sha" > "$state/$key.sha"
   rm -f "$out"
   (( reviewed++ ))
-  osascript -e "display notification \"$name #$n: ${title//\"/}\" with title \"PR review ready\"" >/dev/null 2>&1
+  osascript -e "display notification \"${note:t:r}\" with title \"PR review ready\"" >/dev/null 2>&1
 done <<< "$prs"
 
 (( reviewed )) && log "done: $reviewed reviewed"

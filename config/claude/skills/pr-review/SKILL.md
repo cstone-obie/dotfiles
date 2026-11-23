@@ -111,12 +111,16 @@ For a deleted line, cite the base version and say so.
 
 ## Output
 
-Reply with only these sections, no preamble. The `Priority:` line must be the
-first line, exactly in that form; the poll script reads it. A caller may add
-more sections.
+Reply with only these sections, no preamble. The `Priority:` and `Title:` lines
+must be the first two lines, exactly in that form; the poll script reads them.
+`Title:` becomes the note's name: what the PR does in about eight plain words,
+drawn from its title and description, with no PR number and no
+`/ \ : # ^ [ ] |`. A caller may add more sections.
 
 ```markdown
 Priority: high — one sentence on why.
+Title: Space out the producer license number
+
 
 ## Summary
 Five lines at most: what it changes and why.
