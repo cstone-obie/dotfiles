@@ -5,5 +5,47 @@
   "effortLevel": "high",
   "tui": "fullscreen",
   "theme": "light",
-  "agentPushNotifEnabled": true
+  "agentPushNotifEnabled": true,
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$KITTY_LISTEN_ON\" ] && kitty @ set-tab-title '⏳ needs you' >/dev/null 2>&1; true"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$KITTY_LISTEN_ON\" ] && kitty @ set-tab-title '⏳ needs you' >/dev/null 2>&1; true"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$KITTY_LISTEN_ON\" ] && kitty @ set-tab-title '' >/dev/null 2>&1; true"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$KITTY_LISTEN_ON\" ] && kitty @ set-tab-title '' >/dev/null 2>&1; true"
+          }
+        ]
+      }
+    ]
+  }
 }

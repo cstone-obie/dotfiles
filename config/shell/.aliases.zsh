@@ -9,7 +9,7 @@ alias ga="git add"
 alias gp="git push"
 
 # ============== Git Town ==============
-alias gh="git town hack"
+alias ghack="git town hack"
 alias gsw="git town switch"
 alias gswitch="gsw"
 alias gsync="git town sync"

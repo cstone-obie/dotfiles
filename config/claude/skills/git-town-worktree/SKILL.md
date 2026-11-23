@@ -37,15 +37,11 @@ a PR opened with `git town propose` and merged by the user.
   to `<main>` — but see "Pushing is the user's call" below before running it
   without `--no-push`.
 - Merging a PR is the user's decision. Don't merge, and don't run `git town ship`.
-- **Open PRs with `git town propose`, never the GitHub CLI.** No `gh pr create`,
-  no `gh` anything. `git town propose` opens a prefilled compare page in the
-  browser (see "Opening PRs"), so the CLI is not needed and is not installed.
-
-`gh` is especially unsafe here: it is aliased to `git town hack`. In an
-interactive shell `gh pr create` expands to `git town hack pr create`, which
-**creates a branch** instead of opening a PR — a wrong action that succeeds,
-not an error you would notice. In a non-interactive shell the alias does not
-exist and there is no binary, so it just fails.
+- **Open PRs with `git town propose`, not `gh pr create`.** It opens a
+  prefilled compare page in the browser (see "Opening PRs") and the user
+  clicks Create. If the GitHub CLI (`gh`) is installed, use it only to read:
+  `gh pr view`, `gh pr diff`, `gh pr checks`. Never create, comment on,
+  approve, or merge a PR with it — anything it writes is visible to the team.
 
 ## Pushing is the user's call
 
@@ -256,8 +252,7 @@ almost always this, not a real disagreement.
 exists. Keep each small enough to review alone. Opening PRs when asked is fine;
 merging is the user's call.
 
-`git town propose` is the only way to open a PR here — see Rule 0 for why the
-GitHub CLI is both unnecessary and actively unsafe.
+`git town propose` is the only way to open a PR here (see Rule 0).
 
 Pass `--title` and `--body-file`. Expect it to print `connector cannot search
 proposals` and open GitHub's compare page with both filled in; the user clicks

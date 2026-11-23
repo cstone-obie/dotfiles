@@ -43,6 +43,22 @@ The prompt gives you the task, the research reports, and the plan. Also
 check that the plan names functions, endpoints, and types precisely enough to
 write tests before the code exists.
 
+Then scan the code the plan builds on: the "Files involved" from research,
+their neighbors in the same directory, their direct imports, and their tests.
+Look for missing or weak tests, bugs, dead code, duplicated logic, slow code,
+weak types, and patterns the rest of the repo has moved away from. Skip style
+nits. Flag where the new feature would make an existing problem worse if built
+on top of it as is. Report these in a second table:
+
+```
+| path:line | problem | fix | size |
+```
+
+`size` is `fix now` or `ticket`, as defined under "Surrounding code" in
+`design-principles.md`. For `ticket` rows, add a one-line ticket title. In
+later rounds, don't rescan; only check that `fix now` rows made it into the
+plan.
+
 ## Code review
 
 The prompt gives you the branch, its parent branch, the plan, and where the

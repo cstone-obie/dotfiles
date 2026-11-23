@@ -37,6 +37,9 @@
     ~/.claude/skills/project-kickoff:
       path: config/claude/skills/project-kickoff
       create: true
+    ~/.claude/skills/dev-workspace:
+      path: config/claude/skills/dev-workspace
+      create: true
     ~/.claude/agents/researcher.md:
       path: config/claude/agents/researcher.md
       create: true

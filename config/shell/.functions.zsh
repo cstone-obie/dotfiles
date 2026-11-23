@@ -104,6 +104,8 @@ PY
 # Open a new kitty OS window laid out for working on the repo in $1 (default $PWD):
 # Claude on the left half, git + one window per dev server stacked on the right.
 # Dev-server commands are typed into their windows but not run.
+# Every pane gets --var devwin=<dir name> because pane titles (api, git) repeat
+# across workspaces; `kitty @ --match var:devwin=...` needs it to pick the right one.
 # Usage: devwin [dir] [claude-prompt]
 devwin() {
   local dir="${1:-$PWD}"
@@ -124,11 +126,11 @@ devwin() {
     echo "cd ${dir}"
     if [[ -n "$prompt" ]]; then
       # Quotes in the prompt would end the argument early in the session file.
-      echo "launch --var window=focus --title claude claude \"${prompt//\"/\\\"}\""
+      echo "launch --var devwin=${dir:t} --var window=focus --title claude claude \"${prompt//\"/\\\"}\""
     else
-      echo "launch --var window=focus --title claude claude"
+      echo "launch --var devwin=${dir:t} --var window=focus --title claude claude"
     fi
-    echo "launch --location=vsplit --title git"
+    echo "launch --var devwin=${dir:t} --location=vsplit --title git"
 
     local cmd title
     while IFS= read -r cmd; do
@@ -139,7 +141,7 @@ devwin() {
       else
         title="${cmd##* }"
       fi
-      echo "launch --location=hsplit --title \"${title}\" --env DEV_PREFILL=\"${cmd}\""
+      echo "launch --var devwin=${dir:t} --location=hsplit --title \"${title}\" --env DEV_PREFILL=\"${cmd}\""
     done < <(_dev_commands "$dir")
 
     echo "focus_matching_window var:window=focus"
