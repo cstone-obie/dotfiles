@@ -400,7 +400,12 @@ ws() {
 #   prs            pick and open in Obsidian
 #   prs --term     pick and read it here with bat
 prs() {
-  local vault="${PR_REVIEW_VAULT:-$HOME/Documents/obsidian_vault/PR_reviews}"
+  # Same folder pr-review-poll writes to, including a machine's override in
+  # local.zsh; read in a subshell so the rest of that file stays out of yours.
+  local vault
+  vault=$(PR_REVIEW_VAULT="$HOME/Documents/obsidian_vault/PR_reviews"
+          [[ -f ~/.config/pr-review/local.zsh ]] && source ~/.config/pr-review/local.zsh
+          print -r -- "$PR_REVIEW_VAULT")
   local -a notes=("$vault"/*/open/*.md(N))
   (( ${#notes} )) || { echo "prs: no reviews of open PRs in $vault" >&2; return 1; }
 
