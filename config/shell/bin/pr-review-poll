@@ -1,0 +1,140 @@
+#!/bin/zsh
+# Pre-reviews GitHub PRs that request your review, using the pr-review skill,
+# and writes each review as a note. Polling costs no tokens; Claude runs only
+# for a PR that is new or has new commits since its last review. Nothing is
+# ever posted to GitHub.
+#
+#   pr-review-poll           run now (still skips outside review hours)
+#   pr-review-poll --force   run now, ignoring review hours
+#   pr-review-poll --only N  review PR number N now, even if already reviewed
+#
+# Machine-specific settings go in ~/.config/pr-review/local.zsh (not tracked);
+# any variable below can be overridden there.
+
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+
+PR_REVIEW_VAULT="$HOME/Documents/obsidian_vault/PR_reviews"
+PR_REVIEW_REPOS_DIR="$HOME/projects"
+PR_REVIEW_SKILL="pr-review"
+PR_REVIEW_EXTRA_TOOLS=""
+PR_REVIEW_MODEL="sonnet"
+PR_REVIEW_MAX_PER_RUN=5
+PR_REVIEW_START=800
+PR_REVIEW_END=1900
+PR_REVIEW_WEEKDAYS_ONLY=1
+
+[[ -f "$HOME/.config/pr-review/local.zsh" ]] && source "$HOME/.config/pr-review/local.zsh"
+
+state="$HOME/.local/state/pr-review"
+mkdir -p "$state" "$PR_REVIEW_VAULT"
+
+log() { print -r -- "$(date '+%F %T') $*" >> "$state/poll.log"; }
+
+only=""
+[[ "$1" == "--only" ]] && only="$2"
+
+if [[ "$1" != "--force" && -z "$only" ]]; then
+  (( PR_REVIEW_WEEKDAYS_ONLY && $(date +%u) > 5 )) && exit 0
+  hhmm=$(date +%H%M)
+  (( 10#$hhmm >= PR_REVIEW_START && 10#$hhmm <= PR_REVIEW_END )) || exit 0
+fi
+
+if ! command -v gh >/dev/null || ! gh auth status >/dev/null 2>&1; then
+  log "skipped: gh is not installed or not logged in (brew install gh && gh auth login)"
+  exit 0
+fi
+
+# A run can outlast the 30-minute interval when several PRs need reviews.
+mkdir "$state/lock" 2>/dev/null || { log "skipped: previous run still going"; exit 0; }
+trap 'rmdir "$state/lock"' EXIT
+
+prs=$(gh search prs --review-requested=@me --state=open --limit 50 \
+        --json repository,number,title,url,author \
+        --jq '.[] | [.repository.nameWithOwner, .number, .url, .author.login, .title] | @tsv') || {
+  log "gh search failed"; exit 1
+}
+
+tools="Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git show:*),Bash(git diff:*),Bash(git log:*),Bash(git ls-tree:*)"
+[[ -n "$PR_REVIEW_EXTRA_TOOLS" ]] && tools="$tools,$PR_REVIEW_EXTRA_TOOLS"
+
+reviewed=0
+while IFS=$'\t' read -r repo n url author title; do
+  [[ -z "$repo" ]] && continue
+  [[ -n "$only" && "$n" != "$only" ]] && continue
+  (( reviewed >= PR_REVIEW_MAX_PER_RUN )) && { log "hit $PR_REVIEW_MAX_PER_RUN reviews this run; rest wait for the next one"; break; }
+
+  name="${repo:t}"
+  key="${name}-${n}"
+  # </dev/null on gh, git and claude: they can read stdin, which here is the
+  # PR list feeding this loop, so they would swallow the remaining PRs.
+  info=$(gh pr view "$n" -R "$repo" --json headRefOid,baseRefName -q '[.headRefOid, .baseRefName] | @tsv' </dev/null) || continue
+  sha="${info%%$'\t'*}"
+  base="${info#*$'\t'}"
+  last=$(cat "$state/$key.sha" 2>/dev/null)
+  [[ "$last" == "$sha" && -z "$only" ]] && continue
+
+  args="$url"
+  workdir="$PR_REVIEW_REPOS_DIR/$name"
+  pr_ref="refs/pr-review/$n"
+  if [[ -e "$workdir/.git" ]] &&
+     git -C "$workdir" fetch --quiet origin "+pull/$n/head:$pr_ref" "$base" </dev/null 2>>"$state/poll.log"; then
+    args="$args head=$pr_ref base=origin/$base"
+  else
+    log "no checkout or fetch failed for $repo; reviewing from the diff alone"
+    workdir="$state"
+  fi
+  [[ -n "$last" && "$last" != "$sha" ]] && args="$args since=$last"
+
+  out="$state/$key.out"
+  log "reviewing $repo#$n at ${sha:0:7}"
+  (cd "$workdir" && claude -p "/$PR_REVIEW_SKILL $args" \
+      --model "$PR_REVIEW_MODEL" --max-turns 20 --allowedTools "$tools" \
+  ) </dev/null > "$out" 2>>"$state/poll.log"
+  claude_status=$?
+  [[ "$workdir" != "$state" ]] && git -C "$workdir" update-ref -d "$pr_ref" 2>/dev/null
+
+  if [[ $claude_status -ne 0 || ! -s "$out" ]]; then
+    log "claude failed on $repo#$n; will retry next run"
+    continue
+  fi
+
+  mkdir -p "$PR_REVIEW_VAULT/$name"
+  note="$PR_REVIEW_VAULT/$name/$n.md"
+  stamp=$(date '+%F %H:%M')
+  # Later reviews are appended, never overwritten, so notes you add stay put.
+  if [[ ! -f "$note" ]]; then
+    {
+      print -r -- "---"
+      print -r -- "repo: $repo"
+      print -r -- "pr: $n"
+      print -r -- "title: \"${title//\"/\\\"}\""
+      print -r -- "author: $author"
+      print -r -- "url: $url"
+      print -r -- "first_reviewed: $stamp"
+      print -r -- "---"
+      print -r -- ""
+      print -r -- "# PR $n: $title"
+      print -r -- ""
+      print -r -- "[$url]($url) · by $author · reviewed at \`${sha:0:7}\`, $stamp"
+      print -r -- ""
+      cat "$out"
+    } > "$note"
+  else
+    {
+      print -r -- ""
+      print -r -- "---"
+      print -r -- ""
+      print -r -- "# Update: new commits, reviewed at \`${sha:0:7}\`, $stamp"
+      print -r -- ""
+      cat "$out"
+    } >> "$note"
+  fi
+
+  print -r -- "$sha" > "$state/$key.sha"
+  rm -f "$out"
+  (( reviewed++ ))
+  osascript -e "display notification \"$name #$n: ${title//\"/}\" with title \"PR review ready\"" >/dev/null 2>&1
+done <<< "$prs"
+
+(( reviewed )) && log "done: $reviewed reviewed"
+exit 0

@@ -392,3 +392,24 @@ ws() {
     [[ -n "$id" ]] && yabai -m window "$id" --focus >/dev/null 2>&1 && sleep 0.15
   done
 }
+
+# Pick a PR review written by pr-review-poll (newest first) and open it in Obsidian.
+#   prs            pick and open in Obsidian
+#   prs --term     pick and read it here with bat
+prs() {
+  local vault="${PR_REVIEW_VAULT:-$HOME/Documents/obsidian_vault/PR_reviews}"
+  local -a notes=("$vault"/*/*.md(N.om))
+  (( ${#notes} )) || { echo "prs: no reviews yet in $vault" >&2; return 1; }
+
+  local file
+  # Paths relative to the vault so the list reads "risk-management/1423.md";
+  # the subshell runs fzf's preview from there so those paths resolve.
+  file=$(cd "$vault" && print -rl -- "${notes[@]#$vault/}" | _fzf_custom)
+  [[ -z "$file" ]] && return 1
+
+  if [[ "$1" == "--term" ]]; then
+    bat "$vault/$file"
+  else
+    open "obsidian://open?path=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$vault/$file")"
+  fi
+}
