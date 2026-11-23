@@ -72,7 +72,7 @@
         cp config/launchd/local.pr-review-poll.plist ~/Library/LaunchAgents/ &&
         { launchctl bootout gui/$(id -u)/local.pr-review-poll 2>/dev/null;
         launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.pr-review-poll.plist; }
-      description: Scheduling pr-review-poll every 30 minutes
+      description: Scheduling pr-review-poll hourly
     - [git submodule update --init --recursive, Installing submodules]
     - command: cat config/vscode/extensions.txt | xargs -L 1 code --install-extension
       description: Installing VS Code extensions

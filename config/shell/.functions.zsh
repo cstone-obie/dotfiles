@@ -393,16 +393,17 @@ ws() {
   done
 }
 
-# Pick a PR review written by pr-review-poll (newest first) and open it in Obsidian.
+# Pick the review of an open PR written by pr-review-poll (newest first) and
+# open it in Obsidian. Reviews of merged or closed PRs are in <repo>/completed/.
 #   prs            pick and open in Obsidian
 #   prs --term     pick and read it here with bat
 prs() {
   local vault="${PR_REVIEW_VAULT:-$HOME/Documents/obsidian_vault/PR_reviews}"
-  local -a notes=("$vault"/*/*.md(N.om))
-  (( ${#notes} )) || { echo "prs: no reviews yet in $vault" >&2; return 1; }
+  local -a notes=("$vault"/*/open/*.md(N.om))
+  (( ${#notes} )) || { echo "prs: no reviews of open PRs in $vault" >&2; return 1; }
 
   local file
-  # Paths relative to the vault so the list reads "risk-management/1423.md";
+  # Paths relative to the vault so the list reads "risk-management/open/1423.md";
   # the subshell runs fzf's preview from there so those paths resolve.
   file=$(cd "$vault" && print -rl -- "${notes[@]#$vault/}" | _fzf_custom)
   [[ -z "$file" ]] && return 1

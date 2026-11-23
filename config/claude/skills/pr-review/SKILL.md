@@ -48,7 +48,42 @@ wasn't checked.
    `git diff <since> <head>`. If that commit is gone (the author force-pushed),
    compare against the commit list instead. Only repeat earlier points that still
    apply.
-5. Judge design by `~/.claude/skills/project-kickoff/design-principles.md`.
+5. Judge it as described in "What to look for" below.
+
+## What to look for
+
+Review the way the user would if they had the time. Their standards are in
+`~/.claude/CLAUDE.md` ("Code design", "Go easy on comments in code") and
+`~/.claude/skills/project-kickoff/design-principles.md`. Read both first.
+
+In order of weight:
+
+1. **Bugs and risks you find**: wrong behavior, missed edge cases, data loss,
+   security, a deploy that breaks what's already running, missing tests for the
+   behavior that changed. These always come first, whether or not the user's
+   docs mention them.
+2. **What the user cares about**: code that is clever where simple would do,
+   functions or modules doing several jobs, tight coupling, unclear names,
+   weak TypeScript types (`any`, unexplained casts, `!`, `@ts-ignore`), tests
+   that check private details instead of behavior, comments that only restate
+   the code, and comments the change made stale.
+3. **Questions**: anything you can't settle from the code, such as why an
+   approach was chosen or whether a case is meant to be out of scope.
+
+Keep it useful, not exhaustive:
+
+- **Each item says what goes wrong.** "Breaks when `endDate` is null" is worth
+  raising. "Could be cleaner" is not.
+- **Skip** formatting, import order, naming taste, and anything a linter or
+  formatter would catch. Skip personal preference the repo doesn't share. Match
+  the repo's own conventions over the user's when they differ.
+- **Five or six items at most** in "Worth a closer look". If there are more,
+  keep the ones that matter most and say how many minor ones you left out.
+- **A clean PR gets a short review.** "Nothing worrying" is a good result; don't
+  invent concerns to fill the sections.
+- **Draft comments** the way the user writes: plain words, a concrete example
+  where it helps, no jargon, and a question rather than an order when you're
+  not sure.
 
 ## Line numbers
 

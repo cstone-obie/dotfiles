@@ -44,7 +44,7 @@ if ! command -v gh >/dev/null || ! gh auth status >/dev/null 2>&1; then
   exit 0
 fi
 
-# A run can outlast the 30-minute interval when several PRs need reviews.
+# A run can outlast the hourly interval when several PRs need reviews.
 mkdir "$state/lock" 2>/dev/null || { log "skipped: previous run still going"; exit 0; }
 trap 'rmdir "$state/lock"' EXIT
 
@@ -98,8 +98,11 @@ while IFS=$'\t' read -r repo n url author title; do
     continue
   fi
 
-  mkdir -p "$PR_REVIEW_VAULT/$name"
-  note="$PR_REVIEW_VAULT/$name/$n.md"
+  mkdir -p "$PR_REVIEW_VAULT/$name/open"
+  note="$PR_REVIEW_VAULT/$name/open/$n.md"
+  done_note="$PR_REVIEW_VAULT/$name/completed/$n.md"
+  # Reopened and re-requested: bring the old note back so the update appends to it.
+  [[ ! -f "$note" && -f "$done_note" ]] && mv "$done_note" "$note"
   stamp=$(date '+%F %H:%M')
   # Later reviews are appended, never overwritten, so notes you add stay put.
   if [[ ! -f "$note" ]]; then
@@ -137,4 +140,19 @@ while IFS=$'\t' read -r repo n url author title; do
 done <<< "$prs"
 
 (( reviewed )) && log "done: $reviewed reviewed"
+
+# Check every open note, not just the PRs the search returned: submitting your
+# review removes you from the requested reviewers, so a PR you already reviewed
+# drops out of the search while it is still open.
+for note in "$PR_REVIEW_VAULT"/*/open/*.md(N); do
+  repo=$(sed -n 's/^repo: //p' "$note" | head -1)
+  n=$(sed -n 's/^pr: //p' "$note" | head -1)
+  [[ -z "$repo" || -z "$n" ]] && continue
+  pr_state=$(gh pr view "$n" -R "$repo" --json state -q .state 2>/dev/null) || continue
+  if [[ "$pr_state" == MERGED || "$pr_state" == CLOSED ]]; then
+    mkdir -p "${note:h:h}/completed"
+    mv "$note" "${note:h:h}/completed/"
+    log "filed $repo#$n as completed ($pr_state)"
+  fi
+done
 exit 0
