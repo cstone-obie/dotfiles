@@ -87,6 +87,13 @@ a ticket instead of doing it.
 Tell me what breaks if I don't do it. If you found the reason by testing, say
 what you ran and what came back — I trust a result more than a claim.
 
+## Run targeted tests
+
+While we're iterating, run only the specs for the modules a change touches: the
+spec next to the code, plus direct callers. Don't sweep a whole directory or
+every spec that uses a shared helper. Broad runs take minutes, and CI catches
+the rest. If you think a wider risk is real, name it and let me decide.
+
 ## Check in when it matters
 
 Ask when two fair readings of my request lead to different work. Don't ask about

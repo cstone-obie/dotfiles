@@ -140,11 +140,17 @@
     "editor.bracketPairColorization.enabled": false,
     "editor.minimap.enabled": false,
     "editor.formatOnSave": true,
-    "[typescript]": {
-        "editor.defaultFormatter": "esbenp.prettier-vscode"
+    // "[typescript]": {
+    //     "editor.defaultFormatter": "esbenp.prettier-vscode"
+    // },
+    // "[typescriptreact]": {
+    //     "editor.defaultFormatter": "esbenp.prettier-vscode"
+    // },
+    "[typescript]": { 
+        "editor.defaultFormatter": "oxc.oxc-vscode" 
     },
-    "[typescriptreact]": {
-        "editor.defaultFormatter": "esbenp.prettier-vscode"
+    "[typescriptreact]": { 
+        "editor.defaultFormatter": "oxc.oxc-vscode" 
     },
     "editor.fontSize": 14,
     "window.zoomLevel": 1,
