@@ -401,6 +401,8 @@ ws() {
 #   prs            pick and open in Obsidian
 #   prs --term     pick and read it here with bat
 #   ctrl-x         in the picker, move the PR to skipped/ and drop it from the list
+#   ctrl-o         in the picker, move the PR to completed/ (done reviewing); new
+#                  commits bring it back to open/ with a follow-up review
 prs() {
   # Same folder pr-review-poll writes to, including a machine's override in
   # local.zsh; read in a subshell so the rest of that file stays out of yours.
@@ -411,14 +413,15 @@ prs() {
   local -a notes=("$vault"/*/open/*.md(N))
   (( ${#notes} )) || { echo "prs: no reviews of open PRs in $vault" >&2; return 1; }
 
-  local note opened priority repo n
+  local note opened priority repo n stack
   local -a rows
   for note in "${notes[@]}"; do
     opened=$(sed -n 's/^opened: //p' "$note" | head -1)
     priority=$(sed -n 's/^priority: //p' "$note" | head -1)
     repo=$(sed -n 's/^repo: //p' "$note" | head -1)
     n=$(sed -n 's/^pr: //p' "$note" | head -1)
-    rows+=("${opened:-?}"$'\t'"$note"$'\t'"$(printf '%-6s  %s  %s  (%s #%s)' "${priority:-?}" "${opened:-?}" "${note:t:r}" "${repo:t}" "$n")")
+    stack=$(sed -n 's/^stack: "\(.*\)"$/\1/p' "$note" | head -1)
+    rows+=("${opened:-?}"$'\t'"$note"$'\t'"$(printf '%-6s  %s  %s  (%s #%s)' "${priority:-?}" "${opened:-?}" "${note:t:r}" "${repo:t}" "$n")${stack:+  [stack: $stack]}")
   done
 
   # Each row is "opened<TAB>path<TAB>label"; sorting on the date puts the
@@ -428,8 +431,9 @@ prs() {
     --delimiter $'\t' --with-nth 3 --accept-nth 2 \
     --preview 'bat --theme=Dracula --style=numbers --color=always {2}' \
     --bind 'focus:transform-header:echo {2}' \
-    --footer 'ctrl-x: skip this PR' \
-    --bind 'ctrl-x:execute-silent(f={2}; d=$(dirname "$(dirname "$f")")/skipped; mkdir -p "$d" && mv "$f" "$d/")+exclude')
+    --footer 'ctrl-x: skip this PR · ctrl-o: mark completed' \
+    --bind 'ctrl-x:execute-silent(f={2}; d=$(dirname "$(dirname "$f")")/skipped; mkdir -p "$d" && mv "$f" "$d/")+exclude' \
+    --bind 'ctrl-o:execute-silent(f={2}; d=$(dirname "$(dirname "$f")")/completed; mkdir -p "$d" && mv "$f" "$d/")+exclude')
   [[ -z "$file" ]] && return 1
 
   if [[ "$1" == "--term" ]]; then

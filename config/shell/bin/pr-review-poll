@@ -41,6 +41,84 @@ same_pr_changes() {
   [[ -n "$old_id" && "${old_id%% *}" == "${new_id%% *}" ]]
 }
 
+# True when every commit since the last review is a merge of the base branch.
+# Catches what patch-id misses: a parent PR merges, GitHub moves this PR's base
+# to main, the author merges main in, and the diff shrinks with no new work.
+only_base_merged() {
+  local dir=$1 old=$2 new=$3 base=$4
+  git -C "$dir" cat-file -e "$old^{commit}" 2>/dev/null || return 1
+  [[ -z "$(git -C "$dir" rev-list --no-merges "$old..$new" "^$base")" ]]
+}
+
+# Sets stack_below and stack_above to the open PRs this one is built on and the
+# ones built on it, as "number<TAB>title" lines. Looked up fresh every time:
+# when a parent merges, GitHub retargets the child to main, so there is no
+# stored stack to keep up to date.
+find_stack() {
+  local repo=$1 head=$2 base=$3
+  stack_below=$(gh pr list -R "$repo" --head "$base" --state open --json number,title \
+                  -q '.[] | [.number, .title] | @tsv' </dev/null 2>>"$state/poll.log")
+  stack_above=$(gh pr list -R "$repo" --base "$head" --state open --json number,title \
+                  -q '.[] | [.number, .title] | @tsv' </dev/null 2>>"$state/poll.log")
+}
+
+# "#199 → this → #201, #202", or nothing when the PR isn't stacked.
+stack_line() {
+  local -a below above
+  local line out=this
+  for line in ${(f)stack_below}; do below+=("#${line%%$'\t'*}"); done
+  for line in ${(f)stack_above}; do above+=("#${line%%$'\t'*}"); done
+  (( ${#below} )) && out="${(j:, :)below} → $out"
+  (( ${#above} )) && out="$out → ${(j:, :)above}"
+  [[ "$out" != this ]] && print -r -- "$out"
+}
+
+# For each neighbor in the stack: its title, description, and the summary from
+# its own review note if there is one. Claude reads this instead of their code.
+write_stack_entries() {
+  local label=$1 list=$2 repo=$3 dir=$4 line num note
+  for line in ${(f)list}; do
+    num=${line%%$'\t'*}
+    print -r -- "## #$num ($label): ${line#*$'\t'}"
+    print -r -- ""
+    gh pr view "$num" -R "$repo" --json body -q .body </dev/null 2>/dev/null | head -c 2000
+    print -r -- ""
+    note=$(grep -lx "pr: $num" "$dir"/{open,completed,skipped}/*.md(N) </dev/null 2>/dev/null | head -1)
+    if [[ -n "$note" ]]; then
+      print -r -- ""
+      print -r -- "From its review note:"
+      awk '/^## Summary/ { f = 1; next } /^#/ { if (f) exit } f' "$note"
+    fi
+    print -r -- ""
+  done
+}
+
+# Sets a frontmatter field, adding it after pr: if missing; an empty value
+# removes it. Leaves the file alone when nothing changes, so Obsidian doesn't
+# see an edit every run. Values never contain | or &.
+set_field() {
+  local note=$1 field=$2 value=$3 front
+  # Only the frontmatter: a review's body can have a line starting "stack: ".
+  front=$(sed -n '2,/^---$/p' "$note")
+  if [[ -z "$value" ]]; then
+    grep -q "^$field: " <<< "$front" && sed -i '' "2,/^---\$/{/^$field: /d;}" "$note"
+  elif grep -qxF "$field: $value" <<< "$front"; then
+    return 0
+  elif grep -q "^$field: " <<< "$front"; then
+    sed -i '' "2,/^---\$/s|^$field: .*|$field: $value|" "$note"
+  else
+    sed -i '' "2,/^---\$/s|^pr: .*|&\\
+$field: $value|" "$note"
+  fi
+}
+
+# Quoted because a YAML value starting with # is read as a comment.
+quoted_stack() {
+  local s
+  s=$(stack_line)
+  [[ -n "$s" ]] && print -r -- "\"$s\""
+}
+
 only=""
 [[ "$1" == "--only" ]] && only="$2"
 
@@ -80,9 +158,9 @@ while IFS=$'\t' read -r repo n url author title; do
   grep -qlx "pr: $n" "$PR_REVIEW_VAULT/$name"/skipped/*.md(N) </dev/null 2>/dev/null && continue
   # </dev/null on gh, git and claude: they can read stdin, which here is the
   # PR list feeding this loop, so they would swallow the remaining PRs.
-  info=$(gh pr view "$n" -R "$repo" --json headRefOid,baseRefName,createdAt \
-           -q '[.headRefOid, .baseRefName, .createdAt[0:10]] | @tsv' </dev/null 2>/dev/null) || continue
-  IFS=$'\t' read -r sha base opened <<< "$info"
+  info=$(gh pr view "$n" -R "$repo" --json headRefOid,headRefName,baseRefName,createdAt \
+           -q '[.headRefOid, .headRefName, .baseRefName, .createdAt[0:10]] | @tsv' </dev/null 2>/dev/null) || continue
+  IFS=$'\t' read -r sha head base opened <<< "$info"
   last=$(cat "$state/$key.sha" 2>/dev/null)
   [[ "$last" == "$sha" && -z "$only" ]] && continue
 
@@ -92,7 +170,9 @@ while IFS=$'\t' read -r repo n url author title; do
   if [[ -e "$workdir/.git" ]] &&
      git -C "$workdir" fetch --quiet origin "+pull/$n/head:$pr_ref" "$base" </dev/null 2>>"$state/poll.log"; then
     args="$args head=$pr_ref base=origin/$base"
-    if [[ -n "$last" && -z "$only" ]] && same_pr_changes "$workdir" "$last" "$sha" "origin/$base" </dev/null; then
+    if [[ -n "$last" && -z "$only" ]] &&
+       { only_base_merged "$workdir" "$last" "$sha" "origin/$base" ||
+         same_pr_changes "$workdir" "$last" "$sha" "origin/$base"; } </dev/null; then
       git -C "$workdir" update-ref -d "$pr_ref" 2>/dev/null
       # Record the new head so the next real review's since= excludes this merge.
       print -r -- "$sha" > "$state/$key.sha"
@@ -105,6 +185,17 @@ while IFS=$'\t' read -r repo n url author title; do
   fi
   [[ -n "$last" && "$last" != "$sha" ]] && args="$args since=$last"
   args="$args opened=$opened"
+
+  find_stack "$repo" "$head" "$base"
+  stack=$(quoted_stack)
+  stack_file="$state/$key.stack.md"
+  if [[ -n "$stack" ]]; then
+    {
+      write_stack_entries "below: already in this PR's base" "$stack_below" "$repo" "$PR_REVIEW_VAULT/$name"
+      write_stack_entries "above: built on this PR" "$stack_above" "$repo" "$PR_REVIEW_VAULT/$name"
+    } > "$stack_file"
+    args="$args stack=$stack_file"
+  fi
 
   out="$state/$key.out"
   log "reviewing $repo#$n at ${sha:0:7}"
@@ -150,6 +241,7 @@ while IFS=$'\t' read -r repo n url author title; do
       print -r -- "url: $url"
       print -r -- "opened: $opened"
       print -r -- "priority: $priority"
+      [[ -n "$stack" ]] && print -r -- "stack: $stack"
       print -r -- "first_reviewed: $stamp"
       print -r -- "---"
       print -r -- ""
@@ -160,12 +252,8 @@ while IFS=$'\t' read -r repo n url author title; do
   else
     # The latest review's priority wins: new commits or a changed Jira priority
     # can move it.
-    if grep -q '^priority: ' "$note"; then
-      sed -i '' "s/^priority: .*/priority: $priority/" "$note"
-    else
-      sed -i '' "s/^pr: .*/&\\
-priority: $priority/" "$note"
-    fi
+    set_field "$note" priority "$priority"
+    set_field "$note" stack "$stack"
     {
       print -r -- ""
       print -r -- "---"
@@ -177,7 +265,7 @@ priority: $priority/" "$note"
   fi
 
   print -r -- "$sha" > "$state/$key.sha"
-  rm -f "$out"
+  rm -f "$out" "$stack_file"
   (( reviewed++ ))
   osascript -e "display notification \"${note:t:r}\" with title \"PR review ready\"" >/dev/null 2>&1
 done <<< "$prs"
@@ -186,7 +274,8 @@ done <<< "$prs"
 
 # Check every open note, not just the PRs the search returned: submitting your
 # review removes you from the requested reviewers, so a PR you already reviewed
-# drops out of the search while it is still open.
+# drops out of the search while it is still open. Open ones get their stack:
+# line refreshed, since a parent can merge without this PR changing.
 notes=("$PR_REVIEW_VAULT"/*/{open,skipped}/*.md(N))
 filed=0
 for note in "${notes[@]}"; do
@@ -196,11 +285,16 @@ for note in "${notes[@]}"; do
     log "can't check ${note:t}: no repo: or pr: line in its frontmatter"
     continue
   fi
-  if ! pr_state=$(gh pr view "$n" -R "$repo" --json state -q .state 2>"$state/gh.err"); then
+  if ! info=$(gh pr view "$n" -R "$repo" --json state,headRefName,baseRefName \
+                -q '[.state, .headRefName, .baseRefName] | @tsv' 2>"$state/gh.err"); then
     log "can't check $repo#$n: $(tr '\n' ' ' < "$state/gh.err")"
     continue
   fi
-  if [[ "$pr_state" == MERGED || "$pr_state" == CLOSED ]]; then
+  IFS=$'\t' read -r pr_state head base <<< "$info"
+  if [[ "$pr_state" == OPEN ]]; then
+    find_stack "$repo" "$head" "$base"
+    set_field "$note" stack "$(quoted_stack)"
+  elif [[ "$pr_state" == MERGED || "$pr_state" == CLOSED ]]; then
     mkdir -p "${note:h:h}/completed"
     if mv "$note" "${note:h:h}/completed/" 2>"$state/mv.err"; then
       log "filed $repo#$n as completed ($pr_state)"

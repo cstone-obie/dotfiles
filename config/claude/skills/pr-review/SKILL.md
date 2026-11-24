@@ -21,6 +21,10 @@ fetched:
 - `base=origin/<branch>`: the branch it merges into, freshly fetched.
 - `since=<sha>`: the commit you reviewed last time, if this is a re-review.
 - `opened=<date>`: when the PR was opened.
+- `stack=<file>`: the PR is part of a stack. The file describes the PRs below
+  it (already in its base branch) and above it (built on it): each one's title,
+  description, and the summary from its own review if there is one. Read it
+  before the diff. Without `stack=`, the PR isn't stacked.
 
 Run from a checkout of the repo when there is one. If `head=` wasn't given,
 and you are allowed to run `git fetch`, fetch it yourself:
@@ -76,6 +80,16 @@ In order of weight:
 3. **Questions**: anything you can't settle from the code, such as why an
    approach was chosen or whether a case is meant to be out of scope.
 
+In a stack, you have the other PRs' descriptions, not their code:
+
+- **Below**: that work is already in the base, so this diff doesn't include
+  it. Don't review it; use it to understand what this PR builds on.
+- **Above**: if something looks missing here and a PR above says it adds it
+  (a feature flag, a test, the frontend half), say so in one line instead of
+  flagging it: "No flag here; #201 adds it." Flag it only if nothing in the
+  stack covers it. You can't check that the later PR does it right; its own
+  review will.
+
 Keep it useful, not exhaustive:
 
 - **Each item says what goes wrong.** "Breaks when `endDate` is null" is worth
@@ -104,9 +118,9 @@ Rate how soon the user should get to this review: `high`, `medium`, or `low`.
 Judge importance, not size:
 
 - **high**: fixes a production bug or security issue; a migration or other
-  change that is hard to undo; blocks other people (a stacked PR others build
-  on, a release waiting on it); or you found a serious problem the author needs
-  to hear about soon.
+  change that is hard to undo; blocks other work (the stack file lists PRs
+  above this one, or a release is waiting on it); or you found a serious
+  problem the author needs to hear about soon.
 - **medium**: normal feature work and bug fixes.
 - **low**: refactors, test-only or docs-only changes, chores, dependency bumps
   with no behavior change, drafts.
