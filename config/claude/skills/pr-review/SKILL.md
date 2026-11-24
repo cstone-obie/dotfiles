@@ -45,10 +45,15 @@ wasn't checked.
    git log --oneline <base>..<head>     # the PR's commits
    git ls-tree --name-only <head> path/to/dir/   # files next to a changed one
    ```
-4. If `since=` is given, focus on what changed since then:
-   `git diff <since> <head>`. If that commit is gone (the author force-pushed),
-   compare against the commit list instead. Only repeat earlier points that still
-   apply.
+4. If `since=` is given, this is a follow-up review: review only the commits
+   added since then, and use the follow-up output below.
+   ```bash
+   git log --oneline --no-merges <since>..<head> ^<base>   # the new commits
+   git show <commit>                                       # each one's changes
+   ```
+   Don't use `git diff <since> <head>`: if the author merged the base branch in,
+   that diff includes everyone else's work. If `<since>` is gone (the author
+   force-pushed), compare `gh pr view`'s commit list with the earlier review.
 5. Judge it as described in "What to look for" below.
 
 ## What to look for
@@ -78,10 +83,17 @@ Keep it useful, not exhaustive:
 - **Skip** formatting, import order, naming taste, and anything a linter or
   formatter would catch. Skip personal preference the repo doesn't share. Match
   the repo's own conventions over the user's when they differ.
-- **Five or six items at most** in "Worth a closer look". If there are more,
-  keep the ones that matter most and say how many minor ones you left out.
+- **Short by default.** One or two sentences per item. Go longer only when the
+  reader needs context to see the problem, such as how two files interact or
+  why an edge case can actually happen, and stop once it's clear. Don't hedge
+  ("probably fine, but…"), don't restate the PR description, and don't say the
+  same point in two sections: a concern in "Worth a closer look" doesn't also
+  need a question and a suggested comment unless they add something.
+- **Five items at most** in "Worth a closer look". If there are more, keep the
+  ones that matter most and say how many minor ones you left out.
 - **A clean PR gets a short review.** "Nothing worrying" is a good result; don't
-  invent concerns to fill the sections.
+  invent concerns to fill the sections. Leave out any section with nothing in
+  it.
 - **Draft comments** the way the user writes: plain words, a concrete example
   where it helps, no jargon, and a question rather than an order when you're
   not sure.
@@ -123,10 +135,10 @@ Title: Space out the producer license number
 
 
 ## Summary
-Five lines at most: what it changes and why.
+Two or three sentences: what it changes and why.
 
 ## Worth a closer look
-- `path:line` — one sentence on the concern. Most important first. Skip style nits.
+- `path:line` — the concern and what goes wrong. Most important first.
 
 ## Questions for the author
 
@@ -134,4 +146,24 @@ Five lines at most: what it changes and why.
 - `path:line` — a draft comment the user could post as is.
 ```
 
-If the PR is large, say which parts you read closely and which you skimmed.
+If the PR is large, add one line saying which parts you skimmed.
+
+### Follow-up reviews
+
+With `since=`, the earlier review is already in the note above this one, so
+write only what's new. Keep the `Priority:` and `Title:` lines, then:
+
+```markdown
+## What changed
+One or two sentences on what the new commits do.
+
+## New concerns
+- `path:line` — only problems the new commits introduce or reveal.
+
+## Resolved
+- One line per earlier point the new commits fix.
+```
+
+Leave out empty sections. If the new commits are minor and raise nothing, the
+whole follow-up is the "What changed" line plus `Nothing new to flag.` Don't
+repeat earlier points that still stand; the user can read them above.

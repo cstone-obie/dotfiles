@@ -30,6 +30,17 @@ mkdir -p "$state" "$PR_REVIEW_VAULT"
 
 log() { print -r -- "$(date '+%F %T') $*" >> "$state/poll.log"; }
 
+# True when the PR's own changes are identical at both commits: the author only
+# merged in or rebased onto the base branch. -U0 so base-branch edits next to
+# the PR's lines don't count; patch-id ignores line numbers.
+same_pr_changes() {
+  local dir=$1 old=$2 new=$3 base=$4 old_id new_id
+  git -C "$dir" cat-file -e "$old^{commit}" 2>/dev/null || return 1
+  old_id=$(git -C "$dir" diff -U0 "$(git -C "$dir" merge-base "$base" "$old")" "$old" | git -C "$dir" patch-id --stable)
+  new_id=$(git -C "$dir" diff -U0 "$(git -C "$dir" merge-base "$base" "$new")" "$new" | git -C "$dir" patch-id --stable)
+  [[ -n "$old_id" && "${old_id%% *}" == "${new_id%% *}" ]]
+}
+
 only=""
 [[ "$1" == "--only" ]] && only="$2"
 
@@ -44,7 +55,7 @@ if ! command -v gh >/dev/null || ! gh auth status >/dev/null 2>&1; then
   exit 0
 fi
 
-# A run can outlast the hourly interval when several PRs need reviews.
+# A run can outlast the 30-minute interval when several PRs need reviews.
 mkdir "$state/lock" 2>/dev/null || { log "skipped: previous run still going"; exit 0; }
 trap 'rmdir "$state/lock"' EXIT
 
@@ -65,6 +76,8 @@ while IFS=$'\t' read -r repo n url author title; do
 
   name="${repo:t}"
   key="${name}-${n}"
+  # A note moved to skipped/ means "don't review this one": no Claude run, no new note.
+  grep -qlx "pr: $n" "$PR_REVIEW_VAULT/$name"/skipped/*.md(N) </dev/null 2>/dev/null && continue
   # </dev/null on gh, git and claude: they can read stdin, which here is the
   # PR list feeding this loop, so they would swallow the remaining PRs.
   info=$(gh pr view "$n" -R "$repo" --json headRefOid,baseRefName,createdAt \
@@ -79,6 +92,13 @@ while IFS=$'\t' read -r repo n url author title; do
   if [[ -e "$workdir/.git" ]] &&
      git -C "$workdir" fetch --quiet origin "+pull/$n/head:$pr_ref" "$base" </dev/null 2>>"$state/poll.log"; then
     args="$args head=$pr_ref base=origin/$base"
+    if [[ -n "$last" && -z "$only" ]] && same_pr_changes "$workdir" "$last" "$sha" "origin/$base" </dev/null; then
+      git -C "$workdir" update-ref -d "$pr_ref" 2>/dev/null
+      # Record the new head so the next real review's since= excludes this merge.
+      print -r -- "$sha" > "$state/$key.sha"
+      log "skipped $repo#$n at ${sha:0:7}: only $base merged in, no new changes of its own"
+      continue
+    fi
   else
     log "no checkout or fetch failed for $repo; reviewing from the diff alone"
     workdir="$state"
@@ -167,15 +187,29 @@ done <<< "$prs"
 # Check every open note, not just the PRs the search returned: submitting your
 # review removes you from the requested reviewers, so a PR you already reviewed
 # drops out of the search while it is still open.
-for note in "$PR_REVIEW_VAULT"/*/open/*.md(N); do
+notes=("$PR_REVIEW_VAULT"/*/{open,skipped}/*.md(N))
+filed=0
+for note in "${notes[@]}"; do
   repo=$(sed -n 's/^repo: //p' "$note" | head -1)
   n=$(sed -n 's/^pr: //p' "$note" | head -1)
-  [[ -z "$repo" || -z "$n" ]] && continue
-  pr_state=$(gh pr view "$n" -R "$repo" --json state -q .state 2>/dev/null) || continue
+  if [[ -z "$repo" || -z "$n" ]]; then
+    log "can't check ${note:t}: no repo: or pr: line in its frontmatter"
+    continue
+  fi
+  if ! pr_state=$(gh pr view "$n" -R "$repo" --json state -q .state 2>"$state/gh.err"); then
+    log "can't check $repo#$n: $(tr '\n' ' ' < "$state/gh.err")"
+    continue
+  fi
   if [[ "$pr_state" == MERGED || "$pr_state" == CLOSED ]]; then
     mkdir -p "${note:h:h}/completed"
-    mv "$note" "${note:h:h}/completed/"
-    log "filed $repo#$n as completed ($pr_state)"
+    if mv "$note" "${note:h:h}/completed/" 2>"$state/mv.err"; then
+      log "filed $repo#$n as completed ($pr_state)"
+      (( filed++ ))
+    else
+      log "couldn't move ${note:t}: $(tr '\n' ' ' < "$state/mv.err")"
+    fi
   fi
 done
+log "cleanup: checked ${#notes} notes, filed $filed"
+rm -f "$state/gh.err" "$state/mv.err"
 exit 0

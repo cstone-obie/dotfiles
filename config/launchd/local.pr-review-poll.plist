@@ -10,10 +10,10 @@
   <array>
     <string>/bin/zsh</string>
     <string>-c</string>
-    <string>exec ~/.local/bin/pr-review-poll</string>
+    <string>exec ~/.local/bin/pr-review-poll 2>>~/.local/state/pr-review/launchd.log</string>
   </array>
   <key>StartInterval</key>
-  <integer>3600</integer>
+  <integer>1800</integer>
   <key>RunAtLoad</key>
   <true/>
 </dict>

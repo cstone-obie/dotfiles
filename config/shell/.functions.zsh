@@ -396,9 +396,11 @@ ws() {
 
 # Pick the review of an open PR written by pr-review-poll and open it in
 # Obsidian. Listed oldest PR first, each with the priority the review gave it.
-# Reviews of merged or closed PRs are in <repo>/completed/.
+# Reviews of merged or closed PRs are in <repo>/completed/; ones you skipped
+# are in <repo>/skipped/, and pr-review-poll won't review those again.
 #   prs            pick and open in Obsidian
 #   prs --term     pick and read it here with bat
+#   ctrl-x         in the picker, move the PR to skipped/ and drop it from the list
 prs() {
   # Same folder pr-review-poll writes to, including a machine's override in
   # local.zsh; read in a subshell so the rest of that file stays out of yours.
@@ -425,7 +427,9 @@ prs() {
   file=$(print -rl -- "${(o)rows[@]}" | _fzf_custom \
     --delimiter $'\t' --with-nth 3 --accept-nth 2 \
     --preview 'bat --theme=Dracula --style=numbers --color=always {2}' \
-    --bind 'focus:transform-header:echo {2}')
+    --bind 'focus:transform-header:echo {2}' \
+    --footer 'ctrl-x: skip this PR' \
+    --bind 'ctrl-x:execute-silent(f={2}; d=$(dirname "$(dirname "$f")")/skipped; mkdir -p "$d" && mv "$f" "$d/")+exclude')
   [[ -z "$file" ]] && return 1
 
   if [[ "$1" == "--term" ]]; then
