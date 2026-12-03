@@ -102,12 +102,41 @@ elif "start" in scripts:
 PY
 }
 
+_agent_available() {
+  command -v opencode >/dev/null 2>&1 || command -v claude >/dev/null 2>&1
+}
+
+# The coding agent's command line for a kitty session file: opencode, else claude.
+_agent_command() {
+  local prompt="$1" agent=claude
+  if command -v opencode >/dev/null 2>&1; then
+    agent=opencode
+    # opencode lists skills for @mention and the model, not as /commands.
+    if [[ "$prompt" == /* ]]; then
+      local skill="${${prompt#/}%% *}" args=""
+      [[ "$prompt" == *" "* ]] && args="${prompt#* }"
+      prompt="Use the ${skill} skill${args:+ for ${args}}."
+    fi
+  fi
+
+  # The agent runs inside a shell that outlives it. As the window's only
+  # process, quitting the agent (ctrl+c) would close the window.
+  # The prompt travels in an env var so it needs no shell quoting.
+  if [[ -z "$prompt" ]]; then
+    echo "zsh -ic '${agent}; exec zsh'"
+  elif [[ "$agent" == opencode ]]; then
+    echo "--env AGENT_PROMPT=\"${prompt//\"/\\\"}\" zsh -ic 'opencode --prompt \"\$AGENT_PROMPT\"; exec zsh'"
+  else
+    echo "--env AGENT_PROMPT=\"${prompt//\"/\\\"}\" zsh -ic 'claude \"\$AGENT_PROMPT\"; exec zsh'"
+  fi
+}
+
 # Open a new kitty OS window laid out for working on the repo in $1 (default $PWD):
-# Claude on the left half, git + one window per dev server stacked on the right.
+# the coding agent on the left half, git + one window per dev server stacked on the right.
 # Dev-server commands are typed into their windows but not run.
 # Every pane gets --var devwin=<dir name> because pane titles (api, git) repeat
 # across workspaces; `kitty @ --match var:devwin=...` needs it to pick the right one.
-# Usage: devwin [dir] [claude-prompt]
+# Usage: devwin [dir] [agent-prompt]
 devwin() {
   local dir="${1:-$PWD}"
   local prompt="$2"
@@ -125,12 +154,7 @@ devwin() {
   {
     echo "layout splits"
     echo "cd ${dir}"
-    if [[ -n "$prompt" ]]; then
-      # Quotes in the prompt would end the argument early in the session file.
-      echo "launch --var devwin=${dir:t} --var window=focus --title claude claude \"${prompt//\"/\\\"}\""
-    else
-      echo "launch --var devwin=${dir:t} --var window=focus --title claude claude"
-    fi
+    echo "launch --var devwin=${dir:t} --var window=focus --title agent $(_agent_command "$prompt")"
     echo "launch --var devwin=${dir:t} --location=vsplit --title git"
 
     local cmd title
@@ -148,7 +172,12 @@ devwin() {
     echo "focus_matching_window var:window=focus"
   } > "$session_file"
 
-  "$kitty_bin" --single-instance --session "$session_file" >/dev/null 2>&1 &
+  # Run from inside Claude, kitty inherits that session's CLAUDE* vars and the new
+  # claude acts as its child: no saved transcript, nothing in /resume.
+  env -u CLAUDECODE -u CLAUDE_CODE_CHILD_SESSION -u CLAUDE_CODE_SESSION_ID -u CLAUDE_PID \
+    -u CLAUDE_CODE_BRIDGE_SESSION_ID -u CLAUDE_CODE_MESSAGING_SOCKET -u CLAUDE_CODE_MESSAGING_TOKEN \
+    -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_EXECPATH -u CLAUDE_EFFORT \
+    "$kitty_bin" --single-instance --session "$session_file" >/dev/null 2>&1 &
   disown 2>/dev/null
   echo "==> kitty window for ${dir:t} (session: ${session_file})"
 }
@@ -178,8 +207,8 @@ print(' '.join(str(w['id']) for w in json.load(sys.stdin)))
 }
 
 # Title match ($3) wins, else a window absent from the $2 snapshot, else newest.
-# The title check exists because VS Code refocuses a folder it already shows
-# rather than opening a window, so there is nothing "new" to find.
+# The title check is for apps that refocus an existing window instead of
+# opening a new one, so there is nothing "new" to find.
 _yabai_new_win() {
   _yq --windows | python3 -c "
 import json, sys
@@ -197,8 +226,8 @@ print((fresh[-1] if fresh else ('' if strict else (ids[-1] if ids else ''))))
 " "$1" "$2" "$3" "$4"
 }
 
-# Open VS Code, a browser and the kitty layout for a project, then stack them
-# full-size on one space.
+# Open a browser and the kitty layout for a project, then stack them full-size
+# on one space.
 #
 #   workspace --dir D [--name N] [--prompt P] [--url U]...
 workspace() {
@@ -216,10 +245,9 @@ workspace() {
 
   dir=$(cd "${dir:-$PWD}" 2>/dev/null && pwd) || { echo "workspace: no such directory" >&2; return 1; }
 
+  : > "$(_ws_log_file)"
   local before
   before=$(_yabai_all_ids)
-
-  code "$dir"
 
   if (( ${#urls} )); then
     open -na "Google Chrome" --args --new-window "${urls[@]}"
@@ -229,15 +257,14 @@ workspace() {
 
   # strict: never fall back to an existing window while still polling, or the
   # first pass grabs an unrelated one.
-  local tries=0 vscode kitty chrome
+  local tries=0 kitty chrome
   local want_chrome=0
   (( ${#urls} )) && want_chrome=1
 
   while (( tries < 40 )); do
-    vscode=$(_yabai_new_win "Code" "$before" "${dir:t}" strict)
     kitty=$(_yabai_new_win "kitty" "$before" "" strict)
     chrome=$(_yabai_new_win "Google Chrome" "$before" "" strict)
-    if [[ -n "$vscode" && -n "$kitty" ]] &&
+    if [[ -n "$kitty" ]] &&
        { (( ! want_chrome )) || [[ -n "$chrome" ]]; }; then
       break
     fi
@@ -246,11 +273,19 @@ workspace() {
   done
 
   if (( tries >= 40 )); then
-    echo "workspace: gave up waiting for:${vscode:- VSCode}${kitty:- kitty}${chrome:- Chrome}" >&2
+    echo "workspace: gave up waiting for:${kitty:- kitty}${chrome:- Chrome}" >&2
   fi
 
-  _workspace_arrange "$vscode" "$kitty" "$chrome"
-  _ws_save "${name:-${dir:t}}" "$vscode" "$kitty" "$chrome" "$_WS_SPACE"
+  _ws_log "matched kitty=${kitty:-none} chrome=${chrome:-none} after ${tries} tries"
+  _workspace_arrange "$kitty" "$chrome"
+  _ws_save "${name:-${dir:t}}" "" "$kitty" "$chrome" "$_WS_SPACE"
+}
+
+_ws_log_file() { echo "${HOME}/.local/state/workspace/last-run.log"; }
+
+_ws_log() {
+  mkdir -p "${HOME}/.local/state/workspace"
+  print -r -- "$(date +%T) $*" >> "$(_ws_log_file)"
 }
 
 _win_prop() {
@@ -264,52 +299,66 @@ print(next((str(w.get(key)) for w in json.load(sys.stdin) if w['id'] == wid), ''
 # First space on the main display with nothing on it. Spaces cannot be created
 # without the scripting addition, so keep a few spares made by hand.
 _ws_empty_space() {
-  _yq --spaces | python3 -c "
+  # yabai's per-space window count includes minimized and hidden windows and
+  # ghosts (kitty, TablePlus: no AXWindow role), none of which make a space "in use".
+  python3 -c "
 import json, sys
-for s in json.load(sys.stdin):
-    if s['display'] == 1 and not s.get('windows'):
+spaces, windows = (json.loads(a) for a in sys.argv[1:3])
+def in_use(w):
+    return w['role'] == 'AXWindow' and not (w['is-minimized'] or w['is-hidden'])
+busy = {w['space'] for w in windows if in_use(w)}
+for s in spaces:
+    if s['display'] == 1 and s['index'] not in busy:
         print(s['index']); break
-"
+" "$(_yq --spaces)" "$(_yq --windows)"
 }
 
 # Only *creating* a space needs the scripting addition; moving windows into an
 # existing one does not. --grid 1:1:0:0:1:1 fills the usable area, with yabai
 # working out the menu bar, Dock and padding.
 _workspace_arrange() {
-  local vscode="$1" space="$4" id
+  local kitty="$1" chrome="$2" space="$3" id
   _WS_SPACE=""
-  [[ -z "$vscode" ]] && { echo "workspace: no VS Code window to arrange" >&2; return 1; }
+  [[ -z "$kitty" ]] && { echo "workspace: no kitty window to arrange" >&2; return 1; }
 
   if [[ -z "$space" ]]; then
     space=$(_ws_empty_space)
     if [[ -z "$space" ]]; then
       space=$(_yq --spaces --space | python3 -c "import json,sys; print(json.load(sys.stdin)['index'])")
+      _ws_log "no empty space on display 1; fell back to current space ${space}"
       echo "workspace: no empty space free; using space ${space}." >&2
       echo "           Add spares in Mission Control to keep tickets apart." >&2
     fi
   fi
 
+  _ws_log "target space ${space}"
   yabai -m space "$space" --layout float >/dev/null 2>&1
 
-  for id in "$3" "$2" "$vscode"; do
+  local attempt
+  for id in "$chrome" "$kitty"; do
     [[ -z "$id" ]] && continue
     # A native-fullscreen window owns its own space and will not move.
     if [[ "$(_win_prop "$id" is-native-fullscreen)" == "True" ]]; then
       yabai -m window "$id" --toggle native-fullscreen >/dev/null 2>&1
       sleep 1.2
     fi
-    yabai -m window "$id" --space "$space" >/dev/null 2>&1
-    sleep 0.3
+    # A move can silently land on the wrong space, so check and retry.
+    for attempt in 1 2 3; do
+      _ws_log "window ${id}: move to ${space} (attempt ${attempt}) $(yabai -m window "$id" --space "$space" 2>&1)"
+      sleep 0.4
+      [[ "$(_win_prop "$id" space)" == "$space" ]] && break
+    done
+    _ws_log "window ${id}: now on space $(_win_prop "$id" space)"
     yabai -m window "$id" --grid 1:1:0:0:1:1 >/dev/null 2>&1
     yabai -m window "$id" --focus >/dev/null 2>&1
     sleep 0.2
   done
 
   # Focusing a space restores whichever window that space had focused last, so
-  # put VS Code back in front afterwards.
+  # put kitty back in front afterwards.
   yabai -m space --focus "$space" >/dev/null 2>&1
   sleep 0.3
-  yabai -m window "$vscode" --focus >/dev/null 2>&1
+  yabai -m window "$kitty" --focus >/dev/null 2>&1
   _WS_SPACE="$space"
 }
 
@@ -321,8 +370,7 @@ workspace_tile() {
   }
   local cur
   cur=$(_yq --spaces --space | python3 -c "import json,sys; print(json.load(sys.stdin)['index'])")
-  _workspace_arrange "$(_yabai_new_win Code '' '')" "$(_yabai_new_win kitty '' '')" \
-                     "$(_yabai_new_win 'Google Chrome' '' '')" "$cur"
+  _workspace_arrange "$(_yabai_new_win kitty '' '')" "$(_yabai_new_win 'Google Chrome' '' '')" "$cur"
 }
 
 
@@ -371,7 +419,7 @@ ws() {
       for id in "${ids[@]}"; do
         [[ -n "$(_ws_alive "$id")" ]] && live+=("$id")
       done
-      printf "  %-28s space %-4s %d/3 windows\n" "$name" "$sp" "${#live}"
+      printf "  %-28s space %-4s %d/2 windows\n" "$name" "$sp" "${#live}"
     done
     return 0
   fi

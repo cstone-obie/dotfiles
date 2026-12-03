@@ -18,6 +18,9 @@
     ~/.local/bin/pr-review-poll:
       path: config/shell/bin/pr-review-poll
       create: true
+    ~/.local/bin/sync-agents:
+      path: config/shell/bin/sync-agents
+      create: true
     # Terminal
     ~/com.googlecode.iterm2.plist: config/terminal/com.googlecode.iterm2.plist
     ~/.config/kitty/kitty.conf: config/terminal/kitty/kitty.conf

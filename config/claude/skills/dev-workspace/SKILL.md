@@ -1,11 +1,11 @@
 ---
 name: dev-workspace
-description: Open and drive the dev workspace — the kitty window from `devwin` (Claude, git, one pane per dev server), the full ticket workspace from `workspace` (VS Code, kitty, Chrome on one macOS space via yabai), and `ws` to switch between them. Also how to read a dev server pane's output or restart it with kitty remote control. Use when asked to open a workspace, when checking dev server logs or errors, or when restarting a dev server.
+description: Open and drive the dev workspace — the kitty window from `devwin` (Claude, git, one pane per dev server), the full ticket workspace from `workspace` (kitty and Chrome on one macOS space via yabai), and `ws` to switch between them. Also how to read a dev server pane's output or restart it with kitty remote control. Use when asked to open a workspace, when checking dev server logs or errors, or when restarting a dev server.
 ---
 
 # The dev workspace
 
-`devwin [dir] [claude-prompt]` opens a new kitty OS window laid out for the repo:
+`devwin [dir] [agent-prompt]` opens a new kitty OS window laid out for the repo:
 
 ```
 ┌────────────────────┬──────────────────┐
@@ -47,9 +47,9 @@ tell the user which rule guessed wrong so it can be corrected.
 workspace --dir D [--name N] [--prompt P] [--url U]...
 ```
 
-VS Code, kitty and the browser each fill the whole space and are stacked, with
-VS Code in front. Cmd+Tab moves between them; each is full size rather than a
-cramped quarter.
+Kitty and the browser each fill the whole space and are stacked, with kitty in
+front. Cmd+Tab moves between them; each is full size rather than a cramped
+quarter. VS Code is not opened; open it yourself if you want it.
 
 What the placement relies on, all verified on this machine:
 
@@ -61,9 +61,8 @@ What the placement relies on, all verified on this machine:
   Dock and padding. Prefer it over absolute move/resize, which has to work
   around apps that refuse to grow near a screen edge and apps with minimum
   sizes (Chrome will not go below ~375px tall).
-- A **native-fullscreen window owns its own space and will not move**. VS Code
-  often opens that way, so un-fullscreen it first (`--toggle native-fullscreen`)
-  before moving it.
+- A **native-fullscreen window owns its own space and will not move**. Un-fullscreen it first
+  (`--toggle native-fullscreen`) before moving it.
 - Focusing a space restores whichever window that space last had focused, so
   re-focus the window you want in front afterwards.
 
@@ -121,7 +120,7 @@ pane first. If its prompt is idle with the command still typed but not run,
 leave it: the user may have another worktree's server on that port and want
 that one to keep running. Say what you'd restart and let them decide.
 
-Never `send-text` to the `claude` or `git` panes; those are the user's.
+Never `send-text` to the `agent` or `git` panes; those are the user's.
 
 If `kitty @` fails with "Remote control is disabled" or a connection error,
 kitty was started before `allow_remote_control` was set. Say so (the fix is
