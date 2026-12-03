@@ -15,6 +15,7 @@
     ~/.oh-my-zsh/custom/aliases.zsh: config/shell/.aliases.zsh
     ~/.oh-my-zsh/custom/functions.zsh: config/shell/.functions.zsh
     ~/.zshrc: config/shell/.zshrc
+    ~/.zshenv: config/shell/.zshenv
     ~/.local/bin/pr-review-poll:
       path: config/shell/bin/pr-review-poll
       create: true
