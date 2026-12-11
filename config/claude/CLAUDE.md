@@ -120,19 +120,8 @@ part. Don't call work done when it isn't.
 
 Make the change and move on. No apologies, no recapping the mistake.
 
-## PR titles
+## Pull requests
 
-This overrides any repo's own title rule, including the `pr` skill in
-risk-management. Format:
-
-```
-type(scope, scope): [BLD-1234] short change description
-```
-
-- `type` is the kind of change, usually one of `feat`, `bug`, `db`,
-  `optimization`, `refactor`, `cleanup`.
-- The scopes are the apps or packages the diff touches, by folder name:
-  `api`, `web-client`, `fortify`, `shared`, `rules-engine`, and so on.
-- Drop `[BLD-1234]` when there is no ticket.
-
-Example: `bug(web-client): [BLD-9229] Send policy edit alarm answers as booleans`
+Open and write PRs with my `my-pr` skill: it holds my title format and my body
+template. It overrides a repo's own `pr` skill for both. Never edit the repo's own
+PR files for this.

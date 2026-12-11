@@ -9,13 +9,15 @@ parts, such as `workspace`, `devwin` and the `ticket-notes` skill, come from
 
 | Item | Where | What it does |
 | ---- | ----- | ------------ |
-| `work_env/extra_config.zsh` | `~/.oh-my-zsh/custom/work_env/` | Environment variables: `JIRA_URL`, `TICKET_NOTES_DIR` |
+| `work_env/extra_config.zsh` | `~/.oh-my-zsh/custom/work_env/` | Environment variables: `JIRA_URL`, `TICKET_NOTES_DIR`, `PR_TEMPLATE_NOTE` |
 | `work_env/functions.zsh` | `~/.oh-my-zsh/custom/work_env/` | Ticket and worktree commands (see below) |
 | `start-ticket` skill | `~/.claude/skills/start-ticket/` | Kicks off a ticket: read it, research, plan, build |
 | `obie-pr-review` skill | `~/.claude/skills/obie-pr-review/` | `pr-review` plus the ticket and deploy rules |
 | `triage-sentry-errors` skill | `~/.claude/skills/triage-sentry-errors/` | Ranks recent Sentry errors |
 | MCP servers `atlassian`, `sentry` | `~/.claude.json` (user scope) | Jira and Sentry access for Claude |
 | `synced/` in the skills folder | `~/.claude/skills/synced/` | Created by Claude Code itself; ignore it |
+
+The `my-pr` skill and the `PR template` note it reads are not work-only: the skill is in this repo, and the note lives in your notes vault. Only the note's path is set here.
 
 `./install` loads every `*.zsh` file in `work_env/`, so the order of files
 doesn't matter. Skills are linked one at a time, so untracked skills can sit
@@ -33,6 +35,7 @@ beside the linked ones.
    ```zsh
    export JIRA_URL='https://<your-site>.atlassian.net/'
    export TICKET_NOTES_DIR="$HOME/Documents/<vault>/<folder>/tickets"
+   export PR_TEMPLATE_NOTE="$HOME/Documents/<vault>/<folder>/PR template.md"
    ```
 
 5. Create `work_env/functions.zsh` with the functions below.

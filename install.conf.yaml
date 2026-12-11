@@ -53,6 +53,9 @@
     ~/.claude/skills/ticket-notes:
       path: config/claude/skills/ticket-notes
       create: true
+    ~/.claude/skills/my-pr:
+      path: config/claude/skills/my-pr
+      create: true
     ~/.claude/agents/researcher.md:
       path: config/claude/agents/researcher.md
       create: true
