@@ -490,3 +490,30 @@ prs() {
     open "obsidian://open?path=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$file")"
   fi
 }
+
+# Create the ticket note from the ticket-notes skill's template if it is missing.
+# Notes go in $TICKET_NOTES_DIR (default ~/notes/tickets); a link line is added
+# when $JIRA_URL is set.
+_ensure_ticket_note() {
+  local ticket="$1" branch="$2"
+  local template="$HOME/.claude/skills/ticket-notes/ticket-note-template.md"
+  local dir="${TICKET_NOTES_DIR:-$HOME/notes/tickets}"
+  local note="$dir/${ticket}.md"
+
+  [[ -f "$template" && ! -e "$note" ]] || return 0
+
+  local -a edits=(
+    -e "s|__TICKET__|${ticket}|g"
+    -e "s|__BRANCH__|${branch}|g"
+    -e "s|__DATE__|$(date +%F)|g"
+  )
+  if [[ -n "$JIRA_URL" ]]; then
+    edits+=(-e "s|__LINK__|${JIRA_URL%/}/browse/${ticket}|g")
+  else
+    edits+=(-e '/^link:/d')
+  fi
+
+  mkdir -p "$dir"
+  sed "${edits[@]}" "$template" > "$note"
+  echo "==> ticket note: $note"
+}

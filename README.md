@@ -13,6 +13,10 @@ cd dotfiles && ./install
 
 ## Further configuration
 
+### Work machine
+
+The work-only functions, skills and MCP servers are not in this repo. To rebuild them on a new machine, see [docs/work-setup.md](docs/work-setup.md).
+
 ### ZSH
 
 ZSH aliases can be overridden in the `$ZSH_CUSTOM/work_env` directory. This can include things like an `aliases.zsh` and a `functions.zsh` file.

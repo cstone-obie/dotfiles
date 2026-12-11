@@ -19,6 +19,11 @@ numbers or real values, then say what it means. If I tell you I don't understand
 something, the fix is a concrete example, not the same explanation reworded or
 expanded. Compare two cases side by side when the point is a difference.
 
+**Compare code paths with a table or diagram.** When behavior differs by age,
+role, type, date or any other input, give a table with one row per case and real
+values, or a small diagram, before any prose. Say what changed in the cells that
+changed. I understand branching logic fastest this way.
+
 **No jargon standing in for an explanation.** Phrases to avoid:
 
 - "belt and braces" / "belt and suspenders"
@@ -81,6 +86,12 @@ Apply them to the code around the change too, and leave it better than you
 found it. Small fixes in the files you're changing (a missing test, a bad name,
 an obvious bug) go in with the change. For anything bigger or off-task, propose
 a ticket instead of doing it.
+
+## Keep a note for each ticket
+
+For ticket work, keep the ticket note in my notes vault current, short enough
+to read in two minutes. The `ticket-notes` skill says where it lives and how.
+Outside a ticket, don't create notes unless I ask.
 
 ## Explain the why, not just the what
 
