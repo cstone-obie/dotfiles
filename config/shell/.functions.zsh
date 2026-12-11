@@ -106,7 +106,8 @@ _agent_available() {
   command -v opencode >/dev/null 2>&1 || command -v claude >/dev/null 2>&1
 }
 
-# The coding agent's command line for a kitty session file: opencode, else claude.
+# The coding agent's command line for a kitty session file: the preferred agent
+# if installed, else the fallback.
 _agent_command() {
   local prompt="$1" agent=claude
   if command -v opencode >/dev/null 2>&1; then
@@ -172,8 +173,9 @@ devwin() {
     echo "focus_matching_window var:window=focus"
   } > "$session_file"
 
-  # Run from inside Claude, kitty inherits that session's CLAUDE* vars and the new
-  # claude acts as its child: no saved transcript, nothing in /resume.
+  # Run from inside an agent session, kitty inherits that session's variables and
+  # an agent that finds them would act as its child: no saved transcript, nothing in
+  # /resume. The variables cleared below are the ones that agent reads.
   env -u CLAUDECODE -u CLAUDE_CODE_CHILD_SESSION -u CLAUDE_CODE_SESSION_ID -u CLAUDE_PID \
     -u CLAUDE_CODE_BRIDGE_SESSION_ID -u CLAUDE_CODE_MESSAGING_SOCKET -u CLAUDE_CODE_MESSAGING_TOKEN \
     -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_EXECPATH -u CLAUDE_EFFORT \
