@@ -15,7 +15,7 @@
 	ignore-uncommitted = true
 	new-branch-type = feature
 	order = asc
-	proposal-breadcrumb = stacks
+	proposal-breadcrumb = none
 	proposal-breadcrumb-direction = down
 	push-branches = true
 	push-hook = true
