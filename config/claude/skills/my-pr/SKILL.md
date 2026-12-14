@@ -52,8 +52,9 @@ plays that role.
   - Over 500 changed lines and mostly specs: add a friendly aside in parentheses
     ("Looks big, but most of it is specs."), worded differently each time.
 - **Ticket**: `**Ticket:** [ABC-123](<tracker URL>/browse/ABC-123)` (the tracker URL
-  is `$JIRA_URL` when set), or `none`. For a split PR add `_Part N of M, stacked on #123._` in italics on the
-  next line after a blank line.
+  is `$JIRA_URL` when set), or `none`. For a stacked PR, don't write "Part N of
+  M" or "stacked on #123" anywhere in the body: GitHub's UI already shows the
+  stack.
 - **Background**: see below.
 - **Demo and testing**: leave empty for the user. No testing plan; tests are in
   the diff. Keep the heading.
