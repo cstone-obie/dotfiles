@@ -120,6 +120,14 @@ part. Don't call work done when it isn't.
 
 Make the change and move on. No apologies, no recapping the mistake.
 
+## Stacked branches
+
+Build a stack in the worktree you're already in, with
+`git town append --no-push <child>`. Make a second worktree only when two
+branches must be checked out at once, and ask first. My `git-town-worktree`
+skill wins over any repo skill that says each stacked branch gets its own
+worktree.
+
 ## Pull requests
 
 Open and write PRs with my `my-pr` skill: it holds my title format and my body

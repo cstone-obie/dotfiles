@@ -167,6 +167,25 @@ git town prepend <name>   # parent -> new -> current  (inserts above current)
 into its child and pushing each one — add `--no-push` to keep it local, which is
 the default choice unless the user asked for a push.
 
+### One worktree per stack, not per branch
+
+Build a stack in the worktree you are already in. The stack lives in the
+branches, not the folders: commit the parent's work, then
+`git town append --no-push <child>` creates the child and switches to it in
+place, with its lineage set. No new folder, no `yarn install`, no hand-written
+`git-town-branch.*` config.
+
+Make a second worktree only when two branches of the stack must be checked out
+at once, such as running both branches' dev servers or tests side by side. Do
+not make one just because the work is a different ticket in the same stack.
+Ask first when unsure.
+
+Starting a branch from another branch's tip in a new worktree
+(`git worktree add --no-track -b <child> <dir> <parent>`) works, since branches
+are shared across worktrees, but the lineage config then has to be set by hand
+and the parent cannot be checked out in two places. That is the reason to avoid
+it for ordinary stacking.
+
 ### Merge order: always bottom-up
 
 **The branch closest to `<main>` merges first, then the next one up.** Two
