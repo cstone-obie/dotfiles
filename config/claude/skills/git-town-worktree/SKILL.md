@@ -167,6 +167,20 @@ git town prepend <name>   # parent -> new -> current  (inserts above current)
 into its child and pushing each one — add `--no-push` to keep it local, which is
 the default choice unless the user asked for a push.
 
+### Use `git town sync`, not `git merge` or `git push`
+
+When a parent branch changes, or when pushing any branch in a stack, run
+`git town sync`. Don't `git merge <parent>` into the child by hand and don't
+`git push` a stacked branch. Git Town knows the stack: after a parent is
+squash-merged it moves the child onto `<main>` correctly, and edits made in a
+hand-made merge commit are discarded by that move. Put every change in a normal
+commit, never in a merge commit.
+
+A merge commit only joins two histories, plus the fixes needed to resolve a
+conflict. Never put new work, such as an edit, a rename or a new line, into one.
+If a merge needs extra changes, finish the merge first, then make them in a
+separate commit.
+
 ### One worktree per stack, not per branch
 
 Build a stack in the worktree you are already in. The stack lives in the
